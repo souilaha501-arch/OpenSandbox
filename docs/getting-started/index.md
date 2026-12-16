@@ -1,4 +1,68 @@
----
+set -e
+SRC=/mnt/user-data/outputs/whatsapp-team
+D=/home/claude/sandbox-bot
+rm -rf $D && mkdir -p $D/data
+cd $SRC && cp server.py personas.py company_data.py $D/ && cp data/*.csv $D/data/
+cd $D
+
+printf 'flask\ntwilio\nanthropic\n' > requirements.txt
+
+cat > env.example <<'EOF'
+ANTHROPIC_API_KEY=PUT_KEY_HERE
+TWILIO_AUTH_TOKEN=PUT_TOKEN_HERE
+PUBLIC_URL=PUT_NGROK_URL_HERE/whatsapp
+ALLOWED_NUMBERS=whatsapp:+PUT_NUMBER_HERE
+DB_PATH=state.db
+EOF
+
+cat > start_sandbox.sh <<'EOF'
+#!/usr/bin/env bash
+# تشغيل بوت واتساب في وضع Sandbox
+set -e
+cd "$(dirname "$0")"
+if [ ! -f .env ]; then
+  cp env.example .env
+  echo "تم إنشاء ملف .env. املأ القيم (استبدل كل PUT_...) ثم أعد تشغيل السكربت."
+  exit 1
+fi
+if grep -q "PUT_" .env; then
+  echo "ما زالت في ملف .env قيم PUT_... لم تُستبدل. عدّلها ثم أعد التشغيل."
+  exit 1
+fi
+python3 -m pip install -q -r requirements.txt
+set -a; . ./.env; set +a
+echo "الخادم يعمل على المنفذ 5000. اترك هذه النافذة مفتوحة."
+python3 server.py
+EOF
+chmod +x start_sandbox.sh
+
+cat > README_SANDBOX.md <<'EOF'
+# بوت واتساب: نسخة Sandbox
+
+1) نافذة طرفية 1: `ngrok http 5000` وانسخ رابط https.
+2) نافذة طرفية 2: `./start_sandbox.sh` (أول مرة ينشئ .env ويتوقف). املأ .env:
+   - ANTHROPIC_API_KEY من console.anthropic.com
+   - TWILIO_AUTH_TOKEN من لوحة Twilio (Account Info)
+   - PUBLIC_URL = رابط ngrok + /whatsapp (مثل https://abcd.ngrok-free.app/whatsapp)
+   - ALLOWED_NUMBERS = أرقام الفريق بصيغة whatsapp:+971xxxxxxxxx مفصولة بفواصل
+   ثم شغّل `./start_sandbox.sh` مرة ثانية.
+3) في Twilio: Messaging > Try it out > Send a WhatsApp message > Sandbox settings:
+   ضع نفس رابط PUBLIC_URL في "When a message comes in" بطريقة POST.
+4) من هاتف كل عضو: أرسل رسالة الانضمام (join ...) إلى رقم Sandbox، ثم أرسل "مرحبا".
+
+- رابط ngrok المجاني يتغير عند كل تشغيل: حدّث PUBLIC_URL وحقل Twilio معًا.
+- ويندوز: استخدم WSL.
+- بياناتك في data/shipments.csv و data/prices.csv (الحالية أمثلة).
+- لا تشارك ملف .env مع أحد.
+EOF
+
+# اختبار على نسخة مؤقتة
+T=$(mktemp -d); cp -r $D/. $T/; cd $T
+bash start_sandbox.sh >/dev/null 2>&1 || echo "أول تشغيل توقف كما هو متوقع (ينشئ .env): $([ -f .env ] && echo ok)"
+bash start_sandbox.sh 2>&1 | head -1
+python3 -m py_compile server.py personas.py company_data.py && echo "compile ok"
+cd $D && rm -rf __pycache__
+cd /home/claude && rm -f /mnt/user-data/outputs/sandbox-bot.zip && zip -qr /mnt/user-data/outputs/sandbox-bot.zip sandbox-bot && unzip -l /mnt/user-data/outputs/sandbox-bot.zip | tail -12---
 title: Quick Start
 description: Get OpenSandbox running locally in minutes with Docker, multi-language SDKs, and the CLI.
 ---
